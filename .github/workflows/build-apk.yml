@@ -17,6 +17,23 @@ jobs:
       - name: Descargar el repositorio
         uses: actions/checkout@v4
 
+      # Si el proyecto se subió como ZIP, se descomprime acá.
+      - name: Descomprimir el proyecto si está en ZIP
+        shell: bash
+        run: |
+          if [ ! -f settings.gradle.kts ]; then
+            zip="$(ls Sanitaria3D*.zip 2>/dev/null | sort -V | tail -n 1)"
+            if [ -z "$zip" ]; then
+              echo "::error::No están los archivos del proyecto ni un ZIP Sanitaria3D*.zip en la raíz."
+              exit 1
+            fi
+            echo "Usando $zip"
+            unzip -o -q "$zip" -x ".github/*"
+          fi
+          test -f settings.gradle.kts
+          test -f app/build.gradle.kts
+          test -f gradle/wrapper/gradle-wrapper.properties
+
       - name: Configurar JDK 17
         uses: actions/setup-java@v4
         with:
