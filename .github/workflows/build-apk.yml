@@ -1,1 +1,68 @@
+name: Build APK
 
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # Instala Gradle 8.7 y guarda en caché las dependencias entre builds.
+      - name: Configurar Gradle y su caché
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      # Si gradle-wrapper.jar no se subió al repo, se genera acá.
+      - name: Generar gradle-wrapper.jar si falta
+        shell: bash
+        run: |
+          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            tmp="$(mktemp -d)"
+            touch "$tmp/settings.gradle"
+            (cd "$tmp" && gradle wrapper --gradle-version 8.7)
+            mkdir -p gradle/wrapper
+            cp "$tmp/gradle/wrapper/gradle-wrapper.jar" gradle/wrapper/
+            [ -f gradlew ] || cp "$tmp/gradlew" gradlew
+          fi
+
+      - name: Dar permiso de ejecución a gradlew
+        run: chmod +x ./gradlew
+
+      - name: Compilar APK debug
+        shell: bash
+        run: ./gradlew assembleDebug --stacktrace 2>&1 | tee build-log.txt
+
+      - name: Subir APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Subir logs si falla
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            build-log.txt
+            app/build/reports/
+            build/reports/
+          if-no-files-found: ignore
